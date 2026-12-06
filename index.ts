@@ -1,7 +1,7 @@
-// rsa-edge: single CF Worker, two independent routes (docs/22).
+// rsa-edge: CF Worker relay for WAF-blocked sources (docs/22).
 //   /proxy/{sig}/{b64host}/{path}?<origin query>  — HMAC-bound fetch relay for WAF-blocked sources.
-//   /ai/...                                        — reserved for the Workers AI provider batch (docs/05).
-// Routes share nothing but this deployment; quotas and auth are separate per docs/22.
+// The /ai route (Workers AI quota channel) was dropped in 2026-12-06: Workers AI is callable directly
+// via the public REST API, so the worker-internal forwarding adds nothing.
 
 export interface Env {
   PROXY_KEY: string;
@@ -33,7 +33,6 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname.startsWith('/proxy/')) return proxy(request, env, url);
-    if (url.pathname.startsWith('/ai/')) return new Response('ai route reserved for the provider batch (docs/05, docs/22)\n', {status: 501});
     return new Response('not found\n', {status: 404});
   },
 };

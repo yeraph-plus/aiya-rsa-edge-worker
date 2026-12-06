@@ -1,11 +1,10 @@
 # rsa-edge — resource-search-agent 的 Cloudflare Worker 边缘通道
 
-单 Worker、两条独立路由（配额与鉴权互不相干）：
+单 Worker、一条已上线路由（原 `/ai` Workers AI 渠道已于 2026-12-06 取消：Workers AI 走公开 REST API 直连即可，无需 worker 内部转发）：
 
 | 路由 | 状态 | 用途 |
 | --- | --- | --- |
 | `/proxy/{sig}/{b64host}/{path}?<query>` | 已上线 | WAF 站点搜索中继：HMAC 绑定主机名的 fetch 转发，SearXNG xpath 引擎经此取回源站 HTML |
-| `/ai/...` | 预留（501） | 模型额度批次：Workers AI 免费额度渠道（契约见主仓库 docs/22） |
 
 ## 路由契约
 
