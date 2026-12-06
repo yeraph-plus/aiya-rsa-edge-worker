@@ -1,0 +1,13 @@
+name = "rsa-edge"
+main = "index.ts"
+compatibility_date = "2026-11-15"
+
+# PROXY_KEY (required) and UA_MAP (optional) are secrets, not config:
+#   npx wrangler secret put PROXY_KEY
+#   npx wrangler secret put UA_MAP      # optional, JSON {"host": "user agent"}
+# The same PROXY_KEY value goes into the app deployment env as CF_PROXY_KEY, and the
+# worker hostname (e.g. rsa-edge.example.workers.dev or a custom domain) as CF_PROXY_HOST.
+#
+# Mainland China note: *.workers.dev is unreachable from mainland networks. If the app
+# container runs in mainland China, bind a custom domain to this worker and use that
+# hostname as CF_PROXY_HOST.
