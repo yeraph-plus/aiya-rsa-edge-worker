@@ -56,17 +56,36 @@ async function proxy(request: Request, env: Env, url: URL): Promise<Response> {
   if ((await hostSig(env.PROXY_KEY, host)) !== m[1]) return new Response('signature mismatch\n', {status: 403});
   let uaMap: Record<string, string> = {};
   try { uaMap = env.UA_MAP ? JSON.parse(env.UA_MAP) : {}; } catch { /* fall back to the default UA */ }
-  const target = 'https://' + host + (m[3] || '/') + url.search;
-  const upstream = await fetch(target, {
-    method: request.method,
-    headers: {'user-agent': uaMap[host] ?? BROWSER_UA, 'accept-language': 'zh-CN,zh;q=0.9,en;q=0.8', accept: 'text/html,*/*;q=0.8'},
-    redirect: 'follow',
-    signal: AbortSignal.timeout(15000),
-  });
+  // _abs=1 (relay-control parameter, stripped before forwarding): rewrite relative href/src/action
+  // attributes to absolute origin URLs in the response body. SearXNG xpath engines resolve relative
+  // result links against the request URL — through the relay that would be the worker's own domain,
+  // which the app's result-scope validation then rejects. Sites emitting absolute links are unaffected.
+  const params = new URLSearchParams(url.search);
+  const abs = params.get('_abs') === '1';
+  params.delete('_abs');
+  const qs = params.toString();
+  const target = 'https://' + host + (m[3] || '/') + (qs ? '?' + qs : '');
+  let upstream: Response;
+  try {
+    upstream = await fetch(target, {
+      method: request.method,
+      headers: {'user-agent': uaMap[host] ?? BROWSER_UA, 'accept-language': 'zh-CN,zh;q=0.9,en;q=0.8', accept: 'text/html,*/*;q=0.8'},
+      redirect: 'follow',
+      signal: AbortSignal.timeout(15000),
+    });
+  } catch {
+    // Origin timeout/DNS failure: report a clean 504 instead of a worker exception (1101).
+    return new Response('origin unreachable\n', {status: 504, headers: {'x-rsa-proxy': 'cf'}});
+  }
   // Only the HTML body matters downstream (SearXNG xpath parsing); strip everything else so cookies,
   // CSP and cache hints from the origin never leak into the container's response handling.
-  return new Response(upstream.body, {
-    status: upstream.status,
-    headers: {'content-type': upstream.headers.get('content-type') ?? 'text/html; charset=utf-8', 'x-rsa-proxy': 'cf'},
-  });
+  const contentType = upstream.headers.get('content-type') ?? 'text/html; charset=utf-8';
+  if (!abs || request.method === 'HEAD' || !contentType.includes('text/html')) {
+    return new Response(upstream.body, {status: upstream.status, headers: {'content-type': contentType, 'x-rsa-proxy': 'cf'}});
+  }
+  const html = await upstream.text();
+  const origin = 'https://' + host;
+  // Attribute values only, quoted with " or '; a leading "//" is protocol-relative, not site-relative.
+  const rewritten = html.replace(/(\s(?:href|src|action|poster)\s*=\s*)(["'])\/(?!\/)/gi, `$1$2${origin}/`);
+  return new Response(rewritten, {status: upstream.status, headers: {'content-type': contentType, 'x-rsa-proxy': 'cf'}});
 }
